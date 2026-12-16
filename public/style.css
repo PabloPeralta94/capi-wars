@@ -83,6 +83,15 @@ h2 { font-size: 16px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
 /* Juego */
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .brand { display: flex; align-items: center; gap: 8px; }
+.room { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.small-hint { display: none; }
+.only-mobile { display: none; }
+@media (max-width: 899px) {
+  .only-desktop { display: none; }
+  .only-mobile { display: inline; }
+  .topbar { flex-wrap: nowrap; }
+  .room { flex-wrap: nowrap; }
+}
 .room code { font-size: 17px; letter-spacing: 2px; background: var(--panel); border: 1px solid var(--line); padding: 2px 8px; border-radius: 6px; }
 .status {
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
@@ -153,7 +162,44 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 .over p { font-size: 20px; font-weight: 700; margin: 0 0 12px; }
 
 .fleet-list .short { display: none; }
-.view-tabs { display: none; }
+
+/* ---------- Turno bien visible ---------- */
+.status.your-turn {
+  background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+  animation: glow 1.6s ease-in-out infinite;
+}
+.status.their-turn { color: var(--muted); }
+.boards.my-turn #enemy-board {
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px var(--accent), 0 0 22px var(--accent);
+  animation: glow 1.6s ease-in-out infinite;
+}
+@keyframes glow { 50% { box-shadow: 0 0 0 3px var(--accent), 0 0 6px var(--accent); } }
+.board-wrap h2 .meta { font-weight: 400; }
+
+.turn-banner {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+  pointer-events: none; opacity: 0;
+}
+.turn-banner span {
+  background: var(--accent); color: var(--accent-text); font-weight: 800;
+  font-size: clamp(30px, 9vw, 52px); padding: 14px 30px; border-radius: 18px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .35); text-align: center;
+}
+.turn-banner.bad span { background: var(--sunk); color: #fff; }
+.turn-banner.show { animation: banner 1.4s ease forwards; }
+@keyframes banner {
+  0% { opacity: 0; transform: scale(.7); }
+  15% { opacity: 1; transform: scale(1.08); }
+  25% { transform: scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status.your-turn, .boards.my-turn #enemy-board { animation: none; }
+  .turn-banner.show { animation: banner-fade 1.4s linear forwards; }
+  @keyframes banner-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+}
 
 /* ---------- Celular ---------- */
 @media (max-width: 899px) {
@@ -168,22 +214,33 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   .last-shot { margin: 4px 2px 8px; font-size: 14px; min-height: 1.4em; }
 
   .boards { gap: 12px; }
-  .board-wrap h2 { display: none; }
+  .board-wrap h2 { font-size: 14px; margin-bottom: 6px; }
+  .boards:not(.in-game) .board-wrap h2 { display: none; }
   .board { grid-template-columns: 16px repeat(10, 1fr); }
   .label { font-size: 11px; }
 
-  /* Batalla: un tablero por vez con pestañas */
-  .view-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-  .view-tabs[hidden] { display: none; }
-  .view-tabs button {
-    flex: 1; font: inherit; font-weight: 600; padding: 10px; border-radius: 10px; cursor: pointer;
-    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+  /* Batalla: los dos tableros; el del momento grande y el otro chico debajo */
+  .boards.in-game { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+  .boards.in-game .board-wrap { width: 100%; max-width: 100%; }
+  .boards.in-game .board { width: 100%; transition: width .35s ease; }
+  .boards.focus-enemy #enemy-wrap, .boards.focus-mine .board-wrap.mine { order: 1; }
+  /* tablero chico: a la izquierda, con su título al costado */
+  .boards.focus-enemy .board-wrap.mine, .boards.focus-mine #enemy-wrap {
+    order: 2; display: flex; align-items: flex-start; gap: 12px; cursor: zoom-in;
   }
-  .view-tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .view-tabs .dot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--hit); margin-left: 4px; vertical-align: middle; }
-  .view-tabs.your-turn .dot { display: inline-block; }
-  .boards.show-mine #enemy-wrap,
-  .boards.show-enemy .board-wrap.mine { display: none; }
+  .boards.focus-enemy .board-wrap.mine h2, .boards.focus-mine #enemy-wrap h2 { order: 2; flex: 1; margin: 2px 0 0; font-size: 13px; }
+  .boards.focus-enemy .board-wrap.mine .board, .boards.focus-mine #enemy-wrap .board { width: 46%; flex-shrink: 0; }
+  .boards.focus-enemy .board-wrap.mine .small-hint,
+  .boards.focus-mine #enemy-wrap .small-hint { display: block; margin-top: 4px; }
+  .boards.focus-enemy .board-wrap.mine .board,
+  .boards.focus-mine #enemy-wrap .board { grid-template-columns: repeat(10, 1fr); gap: 1px; pointer-events: none; }
+  .boards.focus-enemy .board-wrap.mine .label,
+  .boards.focus-mine #enemy-wrap .label { display: none; }
+  .boards.focus-enemy .board-wrap.mine .cell,
+  .boards.focus-mine #enemy-wrap .cell { font-size: 8px; border-radius: 2px; }
+  .boards.focus-mine.my-turn #enemy-board { box-shadow: 0 0 0 2px var(--accent); }
+    .boards.focus-enemy .board-wrap.mine .small-hint,
+  .boards.focus-mine #enemy-wrap .small-hint { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
 
   /* Ubicación compacta: tablero + barcos + botones en una pantalla */
   .fleet-panel { padding: 12px; gap: 10px; }

@@ -55,23 +55,18 @@
           <strong>Capi Wars</strong>
         </div>
         <div class="room">
-          Sala <code id="room-code"></code>
-          <button id="btn-copy" class="btn small">Copiar link</button>
+          <span class="only-desktop">Sala</span> <code id="room-code"></code>
+          <button id="btn-copy" class="btn small"><span class="only-desktop">Copiar link</span><span class="only-mobile">🔗 Link</span></button>
+          <button id="btn-sound" class="btn small" type="button" aria-label="Silenciar sonidos">🔊</button>
         </div>
       </header>
 
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <div id="last-shot" class="last-shot" aria-live="polite"></div>
 
-      <!-- Solo en celular: un tablero por vez -->
-      <div id="view-tabs" class="view-tabs" role="tablist" hidden>
-        <button type="button" role="tab" data-view="enemy">🎯 Atacar <span class="dot" aria-hidden="true"></span></button>
-        <button type="button" role="tab" data-view="mine">⚓ Mi flota</button>
-      </div>
-
       <div id="boards" class="boards">
         <div class="board-wrap mine">
-          <h2>Tu flota</h2>
+          <h2 id="my-title">⚓ Tu flota</h2>
           <div id="my-board" class="board" aria-label="Tu tablero"></div>
         </div>
 
@@ -88,7 +83,7 @@
         </aside>
 
         <div id="enemy-wrap" class="board-wrap">
-          <h2>Aguas enemigas</h2>
+          <h2 id="enemy-title">🎯 Aguas enemigas</h2>
           <div id="enemy-board" class="board enemy" aria-label="Tablero enemigo"></div>
         </div>
       </div>
@@ -101,6 +96,7 @@
   </main>
 
   <div id="toast" class="toast" role="alert" hidden></div>
+  <div id="turn-banner" class="turn-banner" aria-hidden="true"><span></span></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="client.js" type="module"></script>

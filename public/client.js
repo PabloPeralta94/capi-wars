@@ -1,5 +1,6 @@
 /* global io */
 // Cliente de Capi Wars. El servidor es la autoridad: acá solo se dibuja y se envían intenciones.
+import { play, unlock, isMuted, setMuted } from './sound.js';
 
 const socket = io();
 const $ = (sel) => document.querySelector(sel);
@@ -15,7 +16,22 @@ let mobileView = 'enemy';
 let viewTimer = null;
 let lastPointer = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
 let aim = null; // celda apuntada en táctil (primer toque apunta, segundo dispara)
-document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType || 'mouse'; }, true);
+document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType || 'mouse'; unlock(); }, true);
+const isMobile = () => matchMedia('(max-width: 899px)').matches;
+
+let bannerTimer;
+function banner(text, bad = false, delay = 0) {
+  setTimeout(() => {
+    const el = $('#turn-banner');
+    el.querySelector('span').textContent = text;
+    el.classList.remove('show', 'bad');
+    void el.offsetWidth; // reinicia la animación
+    el.classList.toggle('bad', bad);
+    el.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => el.classList.remove('show'), 1500);
+  }, delay);
+}
 const isTouch = () => lastPointer === 'touch' || lastPointer === 'pen';
 const vibrate = (ms) => { try { navigator.vibrate?.(ms); } catch { /* no soportado */ } };
 
@@ -144,17 +160,32 @@ socket.on('state', (next) => {
     placement.selected = nextUnplaced();
   }
 
-  // Celular: después de cada disparo se deja ver el resultado ~1 s y se cambia de tablero.
+  // Sonido del resultado de cada disparo nuevo (propio o del rival).
+  const shots = (v) => (v ? v.you.shotsReceived.length + v.enemy.shots.length : 0);
+  const newShot = prev && next.lastShot && shots(next) > shots(prev);
+  if (newShot) {
+    play(next.lastShot.result);
+    if (next.lastShot.by === 'opponent' && next.lastShot.result !== 'agua') vibrate([120, 60, 120]);
+  }
+
+  // Cambio de turno: se deja ver el resultado ~1 s y se agranda el tablero que corresponde.
   const turnChanged = !prev || prev.phase !== next.phase || prev.yourTurn !== next.yourTurn;
   if (next.phase === 'battle' && turnChanged) {
     const firstTurn = prev?.phase !== 'battle';
-    switchView(next.yourTurn ? 'enemy' : 'mine', firstTurn ? 0 : 1100);
-    if (next.yourTurn && !firstTurn) vibrate(60);
+    const delay = firstTurn ? 0 : 1100;
+    switchView(next.yourTurn ? 'enemy' : 'mine', delay);
+    if (next.yourTurn && prev) {
+      banner(firstTurn ? '¡Empezás vos!' : '¡TU TURNO!', false, delay);
+      play('turno', delay);
+      vibrate(60);
+    }
   }
-  if (next.phase === 'over' && prev?.phase === 'battle') switchView('enemy', 1500);
-  const gotHit = next.lastShot?.by === 'opponent' && next.lastShot.result !== 'agua' &&
-    (prev?.you.shotsReceived.length ?? 0) < next.you.shotsReceived.length;
-  if (gotHit) vibrate([120, 60, 120]);
+  if (next.phase === 'over' && prev?.phase === 'battle') {
+    const won = next.winner === 'you';
+    switchView('enemy', 1500);
+    banner(won ? '🏆 ¡Victoria!' : '⚓ Derrota', !won, 900);
+    play(won ? 'victoria' : 'derrota', 900);
+  }
 
   pending = false;
   aim = null;
@@ -192,7 +223,11 @@ function onMyBoardClick(x, y) {
     return render();
   }
   const ship = { id: placement.selected, x, y, dir: placement.dir };
-  if (!canPlace(ship, placement.ships)) return toast('No entra ahí. Probá otra casilla o rotalo.');
+  if (!canPlace(ship, placement.ships)) {
+    play('error');
+    return toast('No entra ahí. Probá otra casilla o rotalo.');
+  }
+  play('colocar');
   placement.ships = [...placement.ships.filter((s) => s.id !== ship.id), ship];
   placement.selected = nextUnplaced();
   placement.hover = null;
@@ -229,6 +264,7 @@ function onEnemyClick(x, y) {
   }
   aim = null;
   pending = true;
+  play('shoot');
   socket.emit('shot:fire', { x, y }, (res) => {
     if (!res.ok) {
       pending = false;
@@ -390,11 +426,11 @@ function statusText() {
     return view.yourTurn
       ? {
           text: isTouch()
-            ? (aim ? `Apuntando a ${coord(aim.x, aim.y)}: tocá de nuevo para disparar.` : '¡Tu turno! Tocá una casilla para apuntar.')
-            : '¡Tu turno! Disparale a las aguas enemigas.',
+            ? (aim ? `🎯 Apuntando a ${coord(aim.x, aim.y)}: tocá de nuevo para disparar.` : '🎯 ¡TU TURNO! Tocá una casilla para apuntar.')
+            : '🎯 ¡TU TURNO! Disparale a las aguas enemigas.',
           cls: 'your-turn',
         }
-      : { text: 'Turno del rival… ¡agarrate del mástil!' };
+      : { text: '⏳ Turno del rival… ¡agarrate del mástil!', cls: 'their-turn' };
   }
   return view.winner === 'you'
     ? { text: '🏆 ¡Victoria! Hundiste toda la flota enemiga.' }
@@ -422,15 +458,25 @@ function render() {
   $('#fleet-panel').hidden = !isPlacing();
   $('#enemy-wrap').hidden = view.phase === 'placing';
 
-  // Pestañas de celular (el CSS las muestra solo en pantallas chicas).
+  // Tableros: en celular el del momento se agranda y el otro queda chico (el CSS decide el tamaño).
   const inGame = view.phase !== 'placing';
-  const tabs = $('#view-tabs');
-  tabs.hidden = !inGame;
-  tabs.classList.toggle('your-turn', view.phase === 'battle' && view.yourTurn);
-  tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === mobileView)));
+  const myTurn = view.phase === 'battle' && view.yourTurn;
   const boards = $('#boards');
-  boards.classList.toggle('show-enemy', inGame && mobileView === 'enemy');
-  boards.classList.toggle('show-mine', inGame && mobileView === 'mine');
+  boards.classList.toggle('in-game', inGame);
+  boards.classList.toggle('focus-enemy', inGame && mobileView === 'enemy');
+  boards.classList.toggle('focus-mine', inGame && mobileView === 'mine');
+  boards.classList.toggle('my-turn', myTurn);
+  document.title = myTurn ? '🎯 ¡Tu turno! · Capi Wars' : 'Capi Wars';
+
+  const total = fleet().length;
+  const mySunk = view.you.ships.filter((s) =>
+    cellsOf(s).every(([x, y]) => view.you.shotsReceived.some((r) => r.x === x && r.y === y))).length;
+  const hint = '<span class="small-hint">Tocá para agrandar</span>';
+  $('#my-title').innerHTML = inGame
+    ? `⚓ Tu flota <span class="meta">· ${total - mySunk}/${total} a flote</span>${hint}`
+    : '⚓ Tu flota';
+  $('#enemy-title').innerHTML =
+    `🎯 Aguas enemigas <span class="meta">· ${total - view.enemy.sunk.length}/${total} a flote</span>${hint}`;
 
   renderMyBoard();
   renderEnemyBoard();
@@ -448,10 +494,27 @@ function render() {
   }
 }
 
-$('#view-tabs').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-view]');
-  if (b) switchView(b.dataset.view);
+// Celular: tocar el tablero chico lo agranda (sin disparar ni mover barcos).
+for (const [sel, which] of [['.board-wrap.mine', 'mine'], ['#enemy-wrap', 'enemy']]) {
+  $(sel).addEventListener('click', (e) => {
+    if (!isMobile() || !view || view.phase === 'placing' || mobileView === which) return;
+    e.stopPropagation();
+    e.preventDefault();
+    switchView(which);
+  }, true);
+}
+
+function renderSoundButton() {
+  const b = $('#btn-sound');
+  b.textContent = isMuted() ? '🔇' : '🔊';
+  b.setAttribute('aria-label', isMuted() ? 'Activar sonidos' : 'Silenciar sonidos');
+}
+$('#btn-sound').addEventListener('click', () => {
+  setMuted(!isMuted());
+  renderSoundButton();
+  if (!isMuted()) play('colocar');
 });
+renderSoundButton();
 
 // Los tableros se arman una sola vez; render() solo cambia clases.
 buildBoard($('#my-board'), onMyBoardClick, (pos) => {
