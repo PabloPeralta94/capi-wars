@@ -63,8 +63,14 @@
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <div id="last-shot" class="last-shot" aria-live="polite"></div>
 
-      <div class="boards">
-        <div class="board-wrap">
+      <!-- Solo en celular: un tablero por vez -->
+      <div id="view-tabs" class="view-tabs" role="tablist" hidden>
+        <button type="button" role="tab" data-view="enemy">🎯 Atacar <span class="dot" aria-hidden="true"></span></button>
+        <button type="button" role="tab" data-view="mine">⚓ Mi flota</button>
+      </div>
+
+      <div id="boards" class="boards">
+        <div class="board-wrap mine">
           <h2>Tu flota</h2>
           <div id="my-board" class="board" aria-label="Tu tablero"></div>
         </div>

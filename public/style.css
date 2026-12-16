@@ -121,6 +121,10 @@ h2 { font-size: 16px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
 .cell.preview-ok { background: var(--ok); opacity: .8; }
 .cell.preview-bad { background: var(--bad); opacity: .7; }
 .cell.last { outline: 3px solid var(--text); outline-offset: -3px; }
+.cell.aim { outline: 3px solid var(--hit); outline-offset: -3px; animation: pulse 0.9s ease-in-out infinite; }
+.cell.aim::after { content: "🎯"; }
+@keyframes pulse { 50% { transform: scale(0.9); } }
+@media (prefers-reduced-motion: reduce) { .cell.aim { animation: none; } }
 .placing .cell, .enemy.can-fire .cell.free { cursor: pointer; }
 .enemy.can-fire .cell.free:hover { outline: 3px solid var(--accent); outline-offset: -3px; }
 .enemy:not(.can-fire) { opacity: .85; }
@@ -147,6 +151,57 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   border: 1px solid var(--line); border-radius: 12px; padding: 20px;
 }
 .over p { font-size: 20px; font-weight: 700; margin: 0 0 12px; }
+
+.fleet-list .short { display: none; }
+.view-tabs { display: none; }
+
+/* ---------- Celular ---------- */
+@media (max-width: 899px) {
+  main { padding: 10px 12px 28px; }
+  .topbar { margin-bottom: 8px; gap: 8px; }
+  .brand strong { font-size: 15px; }
+  .room { font-size: 14px; }
+  .room code { font-size: 15px; letter-spacing: 1px; }
+
+  /* El estado siempre visible arriba */
+  .status { position: sticky; top: 0; z-index: 10; font-size: 15px; padding: 10px 12px; }
+  .last-shot { margin: 4px 2px 8px; font-size: 14px; min-height: 1.4em; }
+
+  .boards { gap: 12px; }
+  .board-wrap h2 { display: none; }
+  .board { grid-template-columns: 16px repeat(10, 1fr); }
+  .label { font-size: 11px; }
+
+  /* Batalla: un tablero por vez con pestañas */
+  .view-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .view-tabs[hidden] { display: none; }
+  .view-tabs button {
+    flex: 1; font: inherit; font-weight: 600; padding: 10px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+  }
+  .view-tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .view-tabs .dot { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--hit); margin-left: 4px; vertical-align: middle; }
+  .view-tabs.your-turn .dot { display: inline-block; }
+  .boards.show-mine #enemy-wrap,
+  .boards.show-enemy .board-wrap.mine { display: none; }
+
+  /* Ubicación compacta: tablero + barcos + botones en una pantalla */
+  .fleet-panel { padding: 12px; gap: 10px; }
+  .fleet-panel h2, .fleet-panel .hint { display: none; }
+  .fleet-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .fleet-list button {
+    padding: 6px 7px; font-size: 13px; min-height: 40px; min-width: 0;
+    flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px;
+  }
+  .fleet-list button > span:first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fleet-list button.placed { opacity: 1; background: var(--bg); color: var(--muted); }
+  .fleet-list button.placed .pips i { background: var(--ok); }
+  .pips i { width: 8px; height: 8px; }
+  .fleet-list .full { display: none; }
+  .fleet-list .short { display: inline; }
+  .fleet-panel .row .btn { flex: 1; padding: 9px 6px; font-size: 14px; }
+  .over { margin-top: 14px; padding: 14px; }
+}
 
 .toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);

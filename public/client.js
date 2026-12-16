@@ -10,6 +10,20 @@ let roomId = null;
 let pending = false; // evita doble disparo mientras esperamos respuesta
 const placement = { ships: [], selected: null, dir: 'h', hover: null };
 
+// Celular: qué tablero se muestra ('enemy' | 'mine') y cómo se tocó la pantalla.
+let mobileView = 'enemy';
+let viewTimer = null;
+let lastPointer = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+let aim = null; // celda apuntada en táctil (primer toque apunta, segundo dispara)
+document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType || 'mouse'; }, true);
+const isTouch = () => lastPointer === 'touch' || lastPointer === 'pen';
+const vibrate = (ms) => { try { navigator.vibrate?.(ms); } catch { /* no soportado */ } };
+
+function switchView(next, delay = 0) {
+  clearTimeout(viewTimer);
+  viewTimer = setTimeout(() => { mobileView = next; render(); }, delay);
+}
+
 // ---------- utilidades ----------
 // sessionStorage: es por pestaña (dos pestañas = dos jugadores) y sobrevive a recargas.
 const store = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* sin storage: no pasa nada */ } };
@@ -129,7 +143,21 @@ socket.on('state', (next) => {
   if (next.phase === 'placing' && !next.you.ready && !placement.selected) {
     placement.selected = nextUnplaced();
   }
+
+  // Celular: después de cada disparo se deja ver el resultado ~1 s y se cambia de tablero.
+  const turnChanged = !prev || prev.phase !== next.phase || prev.yourTurn !== next.yourTurn;
+  if (next.phase === 'battle' && turnChanged) {
+    const firstTurn = prev?.phase !== 'battle';
+    switchView(next.yourTurn ? 'enemy' : 'mine', firstTurn ? 0 : 1100);
+    if (next.yourTurn && !firstTurn) vibrate(60);
+  }
+  if (next.phase === 'over' && prev?.phase === 'battle') switchView('enemy', 1500);
+  const gotHit = next.lastShot?.by === 'opponent' && next.lastShot.result !== 'agua' &&
+    (prev?.you.shotsReceived.length ?? 0) < next.you.shotsReceived.length;
+  if (gotHit) vibrate([120, 60, 120]);
+
   pending = false;
+  aim = null;
   render();
 });
 
@@ -158,10 +186,16 @@ function onMyBoardClick(x, y) {
     return render();
   }
   if (!placement.selected) return;
+  // En pantalla táctil no hay "hover": el primer toque muestra la vista previa y el segundo confirma.
+  if (isTouch() && (placement.hover?.x !== x || placement.hover?.y !== y)) {
+    placement.hover = { x, y };
+    return render();
+  }
   const ship = { id: placement.selected, x, y, dir: placement.dir };
-  if (!canPlace(ship, placement.ships)) return toast('No entra ahí.');
+  if (!canPlace(ship, placement.ships)) return toast('No entra ahí. Probá otra casilla o rotalo.');
   placement.ships = [...placement.ships.filter((s) => s.id !== ship.id), ship];
   placement.selected = nextUnplaced();
+  placement.hover = null;
   render();
 }
 
@@ -189,6 +223,11 @@ document.addEventListener('keydown', (e) => {
 function onEnemyClick(x, y) {
   if (!view || view.phase !== 'battle' || !view.yourTurn || pending) return;
   if (view.enemy.shots.some((s) => s.x === x && s.y === y)) return;
+  if (isTouch() && (aim?.x !== x || aim?.y !== y)) {
+    aim = { x, y };
+    return render();
+  }
+  aim = null;
   pending = true;
   socket.emit('shot:fire', { x, y }, (res) => {
     if (!res.ok) {
@@ -222,12 +261,13 @@ function buildBoard(el, onClick, onHover) {
       b.setAttribute('aria-label', coord(x, y));
       b.addEventListener('click', () => onClick(x, y));
       if (onHover) {
-        b.addEventListener('mouseenter', () => onHover({ x, y }));
+        // Solo mouse: en táctil el "hover" lo maneja el doble toque.
+        b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') onHover({ x, y }); });
       }
       el.appendChild(b);
     }
   }
-  if (onHover) el.addEventListener('mouseleave', () => onHover(null));
+  if (onHover) el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') onHover(null); });
 }
 
 function cellEl(board, x, y) {
@@ -306,6 +346,7 @@ function renderEnemyBoard() {
     if (!shot.has(`${c.dataset.x},${c.dataset.y}`)) c.classList.add('free');
   });
   if (view.lastShot?.by === 'you') cellEl(board, view.lastShot.x, view.lastShot.y)?.classList.add('last');
+  if (aim && canFire) cellEl(board, aim.x, aim.y)?.classList.add('aim');
 }
 
 function renderFleetPanel() {
@@ -317,7 +358,9 @@ function renderFleetPanel() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = [placement.selected === def.id ? 'selected' : '', placed ? 'placed' : ''].join(' ');
-    b.innerHTML = `<span>${placed ? '✓ ' : ''}${def.name}</span><span class="pips">${'<i></i>'.repeat(def.len)}</span>`;
+    const short = def.name.split(' ')[0];
+    b.innerHTML = `<span><span class="full">${placed ? '✓ ' : ''}${def.name}</span><span class="short">${short}</span></span>` +
+      `<span class="pips">${'<i></i>'.repeat(def.len)}</span>`;
     b.addEventListener('click', () => {
       if (placed) placement.ships = placement.ships.filter((s) => s.id !== def.id);
       placement.selected = def.id;
@@ -327,7 +370,7 @@ function renderFleetPanel() {
     list.appendChild(li);
   }
   $('#btn-ready').disabled = placement.ships.length !== fleet().length;
-  $('#btn-rotate').textContent = placement.dir === 'h' ? '↻ Rotar (horizontal)' : '↻ Rotar (vertical)';
+  $('#btn-rotate').textContent = placement.dir === 'h' ? '↻ Horizontal' : '↻ Vertical';
 }
 
 function statusText() {
@@ -336,13 +379,21 @@ function statusText() {
     return { text: 'Tu rival se desconectó. Esperando que vuelva…', cls: 'warn' };
   }
   if (view.phase === 'placing') {
-    if (!view.you.ready) return { text: 'Ubicá tu flota en el tablero.' + (opp ? '' : ' Mientras, compartí el link con tu rival.') };
+    if (!view.you.ready) {
+      const how = isTouch() ? 'Tocá una casilla para ver el barco y otra vez para fijarlo.' : 'Ubicá tu flota en el tablero.';
+      return { text: how + (opp ? '' : ' Mandale el link a tu rival.') };
+    }
     if (!opp) return { text: 'Flota lista. Falta que se una un rival: copiá el link y mandáselo.' };
     return { text: 'Flota lista. Esperando que tu rival ubique sus barcos…' };
   }
   if (view.phase === 'battle') {
     return view.yourTurn
-      ? { text: '¡Tu turno! Disparale a las aguas enemigas.', cls: 'your-turn' }
+      ? {
+          text: isTouch()
+            ? (aim ? `Apuntando a ${coord(aim.x, aim.y)}: tocá de nuevo para disparar.` : '¡Tu turno! Tocá una casilla para apuntar.')
+            : '¡Tu turno! Disparale a las aguas enemigas.',
+          cls: 'your-turn',
+        }
       : { text: 'Turno del rival… ¡agarrate del mástil!' };
   }
   return view.winner === 'you'
@@ -369,7 +420,17 @@ function render() {
   $('#last-shot').textContent = lastShotText();
 
   $('#fleet-panel').hidden = !isPlacing();
-  $('#enemy-wrap').hidden = isPlacing();
+  $('#enemy-wrap').hidden = view.phase === 'placing';
+
+  // Pestañas de celular (el CSS las muestra solo en pantallas chicas).
+  const inGame = view.phase !== 'placing';
+  const tabs = $('#view-tabs');
+  tabs.hidden = !inGame;
+  tabs.classList.toggle('your-turn', view.phase === 'battle' && view.yourTurn);
+  tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === mobileView)));
+  const boards = $('#boards');
+  boards.classList.toggle('show-enemy', inGame && mobileView === 'enemy');
+  boards.classList.toggle('show-mine', inGame && mobileView === 'mine');
 
   renderMyBoard();
   renderEnemyBoard();
@@ -386,6 +447,11 @@ function render() {
       : view.opponent?.wantsRematch ? 'Tu rival quiere revancha: ¡aceptar!' : 'Revancha';
   }
 }
+
+$('#view-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-view]');
+  if (b) switchView(b.dataset.view);
+});
 
 // Los tableros se arman una sola vez; render() solo cambia clases.
 buildBoard($('#my-board'), onMyBoardClick, (pos) => {
