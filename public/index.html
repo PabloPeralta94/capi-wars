@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capibaras Piratas</title>
+  <meta name="description" content="Batalla naval online para 2 jugadores, con capibaras piratas.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="capi" viewBox="0 0 120 110">
+      <!-- sombrero pirata -->
+      <path d="M14 40 Q60 -6 106 40 Q60 28 14 40 Z" fill="var(--hat)" stroke="var(--bone)" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="60" cy="24" r="6" fill="var(--bone)"/>
+      <path d="M54 31 l12 0" stroke="var(--bone)" stroke-width="3" stroke-linecap="round"/>
+      <!-- orejas -->
+      <ellipse cx="26" cy="44" rx="8" ry="7" fill="var(--capi-dark)"/>
+      <ellipse cx="94" cy="44" rx="8" ry="7" fill="var(--capi-dark)"/>
+      <!-- cabeza -->
+      <rect x="18" y="38" width="84" height="64" rx="30" fill="var(--capi)"/>
+      <!-- hocico -->
+      <rect x="34" y="68" width="52" height="30" rx="15" fill="var(--capi-dark)"/>
+      <ellipse cx="50" cy="78" rx="4" ry="3" fill="var(--hat)"/>
+      <ellipse cx="70" cy="78" rx="4" ry="3" fill="var(--hat)"/>
+      <!-- ojo y parche -->
+      <circle cx="44" cy="56" r="4.5" fill="var(--hat)"/>
+      <path d="M22 44 L98 60" stroke="var(--hat)" stroke-width="2.5"/>
+      <ellipse cx="76" cy="56" rx="10" ry="8" fill="var(--hat)"/>
+    </symbol>
+  </svg>
+
+  <main>
+    <!-- Pantalla de inicio -->
+    <section id="home" class="screen">
+      <svg class="logo" aria-hidden="true"><use href="#capi"/></svg>
+      <h1>Capibaras Piratas</h1>
+      <p class="lead">Batalla naval para 2 jugadores. Creá una partida y mandale el link a un amigo.</p>
+      <button id="btn-create" class="btn primary big">Crear partida</button>
+      <form id="join-form" class="join">
+        <label for="join-code">¿Tenés un código?</label>
+        <div class="row">
+          <input id="join-code" maxlength="6" autocomplete="off" placeholder="Ej: K7QX2M" spellcheck="false">
+          <button class="btn" type="submit">Unirme</button>
+        </div>
+      </form>
+      <p id="home-error" class="error" role="alert"></p>
+    </section>
+
+    <!-- Pantalla de juego -->
+    <section id="game" class="screen" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <svg class="logo small" aria-hidden="true"><use href="#capi"/></svg>
+          <strong>Capibaras Piratas</strong>
+        </div>
+        <div class="room">
+          Sala <code id="room-code"></code>
+          <button id="btn-copy" class="btn small">Copiar link</button>
+        </div>
+      </header>
+
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <div id="last-shot" class="last-shot" aria-live="polite"></div>
+
+      <div class="boards">
+        <div class="board-wrap">
+          <h2>Tu flota</h2>
+          <div id="my-board" class="board" aria-label="Tu tablero"></div>
+        </div>
+
+        <aside id="fleet-panel" class="fleet-panel">
+          <h2>Ubicá tus barcos</h2>
+          <p class="hint">Elegí un barco y tocá tu tablero. <kbd>R</kbd> o el botón lo rota. Tocá un barco ya puesto para moverlo.</p>
+          <ul id="fleet-list" class="fleet-list"></ul>
+          <div class="row wrap">
+            <button id="btn-rotate" class="btn">↻ Rotar</button>
+            <button id="btn-random" class="btn">🎲 Al azar</button>
+            <button id="btn-clear" class="btn">Limpiar</button>
+          </div>
+          <button id="btn-ready" class="btn primary big" disabled>¡Listos para zarpar!</button>
+        </aside>
+
+        <div id="enemy-wrap" class="board-wrap">
+          <h2>Aguas enemigas</h2>
+          <div id="enemy-board" class="board enemy" aria-label="Tablero enemigo"></div>
+        </div>
+      </div>
+
+      <div id="over" class="over" hidden>
+        <p id="over-text"></p>
+        <button id="btn-rematch" class="btn primary big">Revancha</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js" type="module"></script>
+</body>
+</html>
