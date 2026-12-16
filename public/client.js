@@ -21,6 +21,15 @@ const isMobile = () => matchMedia('(max-width: 899px)').matches;
 
 let bannerTimer;
 let bannerDelayTimer;
+let flashTimer;
+function flashMine(hit) {
+  const el = $('.board-wrap.mine');
+  el.classList.remove('flash-hit', 'flash-miss');
+  void el.offsetWidth; // reinicia la animación
+  el.classList.add(hit ? 'flash-hit' : 'flash-miss');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => el.classList.remove('flash-hit', 'flash-miss'), 900);
+}
 function hideBanner() {
   clearTimeout(bannerDelayTimer);
   clearTimeout(bannerTimer);
@@ -197,10 +206,9 @@ socket.on('state', (next) => {
     if (next.lastShot.by === 'opponent' && next.lastShot.result !== 'agua') vibrate([120, 60, 120]);
   }
 
-  // Cambio de turno. Debe aguantar partidas rápidas:
-  // - cuando te toca, el tablero enemigo se agranda y el aviso sale al instante;
-  // - cuando le toca al rival, se espera un poco para que veas el resultado de tu disparo,
-  //   pero si el turno vuelve a cambiar antes, esa espera se descarta (ver switchView).
+  // Cambio de turno. En celular el tablero enemigo queda siempre grande y tu flota chica
+  // (que se intercambiaran solos confundía). Si agrandaste tu flota a mano, al volver tu turno
+  // se agranda de nuevo el enemigo, que es donde tenés que tocar.
   const turnChanged = !prev || prev.phase !== next.phase || prev.yourTurn !== next.yourTurn;
   if (next.phase === 'battle' && turnChanged) {
     const firstTurn = prev?.phase !== 'battle';
@@ -213,12 +221,13 @@ socket.on('state', (next) => {
       }
     } else {
       hideBanner(); // si quedaba un "¡TU TURNO!" en pantalla, ya no corresponde
-      switchView('mine', firstTurn ? 0 : 700);
     }
   }
+  // Te dispararon: tu flota (aunque esté chica) parpadea para que lo notes.
+  if (newShot && next.lastShot.by === 'opponent') flashMine(next.lastShot.result !== 'agua');
   if (next.phase === 'over' && prev?.phase === 'battle') {
     const won = next.winner === 'you';
-    switchView('enemy', 1500);
+    switchView('enemy');
     banner(won ? '🏆 ¡Victoria!' : '⚓ Derrota', !won, 900);
     play(won ? 'victoria' : 'derrota', 900);
   }
@@ -502,6 +511,7 @@ function render() {
   boards.classList.toggle('focus-enemy', inGame && mobileView === 'enemy');
   boards.classList.toggle('focus-mine', inGame && mobileView === 'mine');
   boards.classList.toggle('my-turn', myTurn);
+  boards.classList.toggle('their-turn', view.phase === 'battle' && !view.yourTurn);
   document.title = myTurn ? '🎯 ¡Tu turno! · Capi Wars' : 'Capi Wars';
 
   const total = fleet().length;

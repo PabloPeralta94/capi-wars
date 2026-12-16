@@ -177,6 +177,19 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 @keyframes glow { 50% { box-shadow: 0 0 0 3px var(--accent), 0 0 6px var(--accent); } }
 .board-wrap h2 .meta { font-weight: 400; }
 
+/* Te dispararon: tu tablero parpadea (rojo si te pegaron, celeste si fue agua) */
+.board-wrap.mine .board { border-radius: 6px; }
+.board-wrap.mine.flash-hit .board { animation: flash-hit .9s ease-out; }
+.board-wrap.mine.flash-miss .board { animation: flash-miss .9s ease-out; }
+@keyframes flash-hit {
+  0%, 40% { box-shadow: 0 0 0 4px var(--hit), 0 0 24px var(--hit); transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+@keyframes flash-miss { 0%, 30% { box-shadow: 0 0 0 4px var(--accent); } }
+@media (prefers-reduced-motion: reduce) {
+  .board-wrap.mine.flash-hit .board, .board-wrap.mine.flash-miss .board { animation-duration: .01s; }
+}
+
 .turn-banner {
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
   pointer-events: none; opacity: 0;
@@ -229,7 +242,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
     order: 2; display: flex; align-items: flex-start; gap: 12px; cursor: zoom-in;
   }
   .boards.focus-enemy .board-wrap.mine h2, .boards.focus-mine #enemy-wrap h2 { order: 2; flex: 1; margin: 2px 0 0; font-size: 13px; }
-  .boards.focus-enemy .board-wrap.mine .board, .boards.focus-mine #enemy-wrap .board { width: 46%; flex-shrink: 0; }
+  .boards.focus-enemy .board-wrap.mine .board, .boards.focus-mine #enemy-wrap .board { width: 50%; flex-shrink: 0; }
   .boards.focus-enemy .board-wrap.mine .small-hint,
   .boards.focus-mine #enemy-wrap .small-hint { display: block; margin-top: 4px; }
   .boards.focus-enemy .board-wrap.mine .board,
@@ -239,6 +252,11 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   .boards.focus-enemy .board-wrap.mine .cell,
   .boards.focus-mine #enemy-wrap .cell { font-size: 8px; border-radius: 2px; }
   .boards.focus-mine.my-turn #enemy-board { box-shadow: 0 0 0 2px var(--accent); }
+  /* Turno del rival: el tablero enemigo se apaga y tu flota se resalta */
+  .boards.their-turn #enemy-board { opacity: .55; filter: saturate(.6); transition: opacity .3s; }
+  .boards.their-turn .board-wrap.mine .board {
+    border-radius: 6px; box-shadow: 0 0 0 2px var(--hit);
+  }
     .boards.focus-enemy .board-wrap.mine .small-hint,
   .boards.focus-mine #enemy-wrap .small-hint { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
 
