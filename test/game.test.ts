@@ -88,6 +88,36 @@ test('partida completa en una sala: turnos, vista privada y victoria', () => {
   assert.equal(room.turn, second);
 });
 
+test('volver a entrar sin token a una sala llena retoma el lugar del jugador desconectado', () => {
+  const room = new Room('TEST03');
+  const a = room.join('sock-a');
+  const b = room.join('sock-b');
+  assert.ok(a.ok && b.ok);
+  assert.equal(room.join('sock-c').ok, false, 'con los dos conectados, un tercero no entra');
+
+  room.disconnect('sock-b');
+  const back = room.join('sock-b2'); // mismo jugador, navegador sin token
+  assert.ok(back.ok);
+  assert.equal(back.seat, b.seat);
+  assert.notEqual(back.token, b.token, 'se genera un token nuevo');
+  assert.equal(room.join('sock-x', b.token).ok, false, 'el token viejo ya no sirve con la sala llena');
+});
+
+test('mismo token en otra pestaña: jugador nuevo si hay lugar, si no reemplaza la conexión', () => {
+  const room = new Room('TEST04');
+  const a = room.join('tab-1');
+  assert.ok(a.ok);
+  // segunda pestaña del mismo navegador con el mismo token guardado → segundo jugador
+  const b = room.join('tab-2', a.token);
+  assert.ok(b.ok);
+  assert.notEqual(b.seat, a.seat);
+  // sala llena: abrir con el token de A desde otro lado reemplaza la conexión de A
+  const again = room.join('phone', a.token);
+  assert.ok(again.ok);
+  assert.equal(again.seat, a.seat);
+  assert.equal(again.replaced, 'tab-1');
+});
+
 test('reconexión con token recupera el mismo lugar', () => {
   const room = new Room('TEST02');
   const a = room.join('sock-a');

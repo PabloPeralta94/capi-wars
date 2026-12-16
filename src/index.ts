@@ -47,6 +47,15 @@ function enterRoom(socket: GameSocket, room: Room, token: unknown, ack: Ack): vo
   if (!res.ok) return ack(res);
   socket.data.roomId = room.id;
   socket.data.seat = res.seat;
+  if (res.replaced) {
+    // El mismo jugador abrió la partida en otro lado: la conexión vieja queda afuera.
+    const old = io.sockets.sockets.get(res.replaced) as GameSocket | undefined;
+    if (old) {
+      old.data.roomId = undefined;
+      old.data.seat = undefined;
+      old.emit('kicked', { reason: 'Abriste esta partida en otra pestaña o dispositivo.' });
+    }
+  }
   ack({ ok: true, roomId: room.id, token: res.token });
   broadcast(room);
 }

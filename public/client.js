@@ -20,8 +20,15 @@ document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType ||
 const isMobile = () => matchMedia('(max-width: 899px)').matches;
 
 let bannerTimer;
+let bannerDelayTimer;
+function hideBanner() {
+  clearTimeout(bannerDelayTimer);
+  clearTimeout(bannerTimer);
+  $('#turn-banner').classList.remove('show');
+}
 function banner(text, bad = false, delay = 0) {
-  setTimeout(() => {
+  clearTimeout(bannerDelayTimer); // un aviso nuevo reemplaza a uno pendiente
+  bannerDelayTimer = setTimeout(() => {
     const el = $('#turn-banner');
     el.querySelector('span').textContent = text;
     el.classList.remove('show', 'bad');
@@ -35,15 +42,34 @@ function banner(text, bad = false, delay = 0) {
 const isTouch = () => lastPointer === 'touch' || lastPointer === 'pen';
 const vibrate = (ms) => { try { navigator.vibrate?.(ms); } catch { /* no soportado */ } };
 
+/** Cambia el tablero grande. Una llamada nueva cancela cualquier cambio pendiente. */
 function switchView(next, delay = 0) {
   clearTimeout(viewTimer);
-  viewTimer = setTimeout(() => { mobileView = next; render(); }, delay);
+  viewTimer = null;
+  if (delay <= 0) {
+    mobileView = next;
+    render();
+    return;
+  }
+  viewTimer = setTimeout(() => {
+    viewTimer = null;
+    mobileView = next;
+    render();
+  }, delay);
 }
 
 // ---------- utilidades ----------
-// sessionStorage: es por pestaña (dos pestañas = dos jugadores) y sobrevive a recargas.
-const store = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* sin storage: no pasa nada */ } };
-const load = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
+// El token se guarda por pestaña (sessionStorage) y también en el navegador (localStorage),
+// para poder volver a la partida aunque se cierre la pestaña. Si dos pestañas comparten token,
+// el servidor las separa en dos jugadores mientras haya lugar.
+const store = (k, v) => {
+  try { sessionStorage.setItem(k, v); } catch { /* sin storage */ }
+  try { localStorage.setItem(k, v); } catch { /* sin storage */ }
+};
+const load = (k) => {
+  try { const s = sessionStorage.getItem(k); if (s) return s; } catch { /* sin storage */ }
+  try { return localStorage.getItem(k); } catch { return null; }
+};
 const coord = (x, y) => `${COLS[x]}${y + 1}`;
 const fleet = () => view?.fleet ?? [];
 const size = () => view?.size ?? 10;
@@ -147,6 +173,9 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
   if (roomId) toast('Se cortó la conexión. Reconectando…');
 });
+socket.on('kicked', ({ reason } = {}) => {
+  showHome(reason ?? 'Abriste esta partida en otro lado.');
+});
 
 socket.on('state', (next) => {
   const prev = view;
@@ -168,16 +197,23 @@ socket.on('state', (next) => {
     if (next.lastShot.by === 'opponent' && next.lastShot.result !== 'agua') vibrate([120, 60, 120]);
   }
 
-  // Cambio de turno: se deja ver el resultado ~1 s y se agranda el tablero que corresponde.
+  // Cambio de turno. Debe aguantar partidas rápidas:
+  // - cuando te toca, el tablero enemigo se agranda y el aviso sale al instante;
+  // - cuando le toca al rival, se espera un poco para que veas el resultado de tu disparo,
+  //   pero si el turno vuelve a cambiar antes, esa espera se descarta (ver switchView).
   const turnChanged = !prev || prev.phase !== next.phase || prev.yourTurn !== next.yourTurn;
   if (next.phase === 'battle' && turnChanged) {
     const firstTurn = prev?.phase !== 'battle';
-    const delay = firstTurn ? 0 : 1100;
-    switchView(next.yourTurn ? 'enemy' : 'mine', delay);
-    if (next.yourTurn && prev) {
-      banner(firstTurn ? '¡Empezás vos!' : '¡TU TURNO!', false, delay);
-      play('turno', delay);
-      vibrate(60);
+    if (next.yourTurn) {
+      switchView('enemy');
+      if (prev) {
+        banner(firstTurn ? '¡Empezás vos!' : '¡TU TURNO!');
+        play('turno', firstTurn ? 0 : 250);
+        vibrate(60);
+      }
+    } else {
+      hideBanner(); // si quedaba un "¡TU TURNO!" en pantalla, ya no corresponde
+      switchView('mine', firstTurn ? 0 : 700);
     }
   }
   if (next.phase === 'over' && prev?.phase === 'battle') {

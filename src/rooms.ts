@@ -76,19 +76,44 @@ export class Room {
 
   constructor(readonly id: string) {}
 
-  /** Entra a la sala. Si trae un token válido, recupera su lugar (reconexión). */
-  join(socketId: string, token?: unknown): Result<{ seat: Seat; token: string }> {
+  /**
+   * Entra a la sala. Orden de prioridad:
+   * 1. Token válido → recupera su lugar (reconexión, recarga, volver a abrir el link).
+   *    Si ese lugar está activo en otra pestaña y hay un lugar libre, se trata como un jugador nuevo
+   *    (dos pestañas del mismo navegador = dos jugadores). Si no hay lugar libre, la nueva conexión
+   *    reemplaza a la anterior y se devuelve `replaced` para avisarle.
+   * 2. Lugar libre → jugador nuevo.
+   * 3. Sala llena pero con un jugador desconectado → se retoma ese lugar. Cubre el caso de volver
+   *    desde un navegador que perdió el token (por ejemplo, el navegador interno de WhatsApp).
+   */
+  join(socketId: string, token?: unknown): Result<{ seat: Seat; token: string; replaced?: string }> {
+    const free = this.players.findIndex((p) => p === null);
+
     if (typeof token === 'string') {
       const seat = this.players.findIndex((p) => p?.token === token);
       if (seat === 0 || seat === 1) {
         const p = this.players[seat]!;
-        p.socketId = socketId;
-        p.disconnectedAt = null;
-        return { ok: true, seat, token: p.token };
+        const activeElsewhere = p.socketId !== null && p.socketId !== socketId;
+        if (!(activeElsewhere && free !== -1)) {
+          const replaced = activeElsewhere ? p.socketId! : undefined;
+          p.socketId = socketId;
+          p.disconnectedAt = null;
+          return { ok: true, seat, token: p.token, replaced };
+        }
       }
     }
-    const free = this.players.findIndex((p) => p === null);
-    if (free !== 0 && free !== 1) return { ok: false, error: 'La sala está llena.' };
+
+    if (free !== 0 && free !== 1) {
+      const gone = this.players.findIndex((p) => p !== null && p.socketId === null);
+      if (gone === 0 || gone === 1) {
+        const p = this.players[gone]!;
+        p.token = randomUUID(); // el token viejo deja de valer
+        p.socketId = socketId;
+        p.disconnectedAt = null;
+        return { ok: true, seat: gone, token: p.token };
+      }
+      return { ok: false, error: 'La sala está llena: ya hay dos jugadores conectados.' };
+    }
     const player: Player = {
       token: randomUUID(),
       socketId,
