@@ -168,7 +168,33 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   background: var(--accent); color: var(--accent-text); border-color: var(--accent);
   animation: glow 1.6s ease-in-out infinite;
 }
-.status.their-turn { color: var(--muted); }
+/* Turno del rival: tensión con color, sin mover nada de lugar */
+.status.their-turn {
+  background: color-mix(in srgb, var(--hit) 16%, var(--panel));
+  border-color: color-mix(in srgb, var(--hit) 55%, transparent);
+  animation: danger-text 2.4s ease-in-out infinite;
+}
+@keyframes danger-text { 50% { border-color: var(--hit); background: color-mix(in srgb, var(--hit) 26%, var(--panel)); } }
+.boards.their-turn .board-wrap.mine .board { animation: danger 2.4s ease-in-out infinite; }
+@keyframes danger {
+  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--hit) 60%, transparent), 0 0 6px color-mix(in srgb, var(--hit) 30%, transparent); }
+  50% { box-shadow: 0 0 0 3px var(--hit), 0 0 22px var(--hit); }
+}
+
+/* Bordes de la pantalla: rojo que "respira" mientras te apuntan y destello cuando te pegan */
+.vignette {
+  position: fixed; inset: 0; z-index: 40; pointer-events: none; opacity: 0;
+  transition: opacity .6s ease;
+  box-shadow: inset 0 0 60px 10px var(--hit);
+}
+.vignette.danger { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: .12; } 50% { opacity: .35; } }
+.vignette.hit { animation: vig-hit 1s ease-out; }
+.vignette.sunk { animation: vig-sunk 1.6s ease-out; box-shadow: inset 0 0 120px 30px var(--hit); }
+.vignette.miss { animation: vig-miss .8s ease-out; box-shadow: inset 0 0 50px 6px var(--accent); }
+@keyframes vig-hit { 0% { opacity: .9; } 100% { opacity: 0; } }
+@keyframes vig-sunk { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes vig-miss { 0% { opacity: .45; } 100% { opacity: 0; } }
 .boards.my-turn #enemy-board {
   border-radius: 8px;
   box-shadow: 0 0 0 3px var(--accent), 0 0 22px var(--accent);
@@ -182,12 +208,15 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 .board-wrap.mine.flash-hit .board { animation: flash-hit .9s ease-out; }
 .board-wrap.mine.flash-miss .board { animation: flash-miss .9s ease-out; }
 @keyframes flash-hit {
-  0%, 40% { box-shadow: 0 0 0 4px var(--hit), 0 0 24px var(--hit); transform: scale(1.03); }
-  100% { transform: scale(1); }
+  0%, 40% { box-shadow: 0 0 0 5px var(--hit), 0 0 30px var(--hit); background: color-mix(in srgb, var(--hit) 35%, transparent); }
 }
 @keyframes flash-miss { 0%, 30% { box-shadow: 0 0 0 4px var(--accent); } }
 @media (prefers-reduced-motion: reduce) {
+  /* sin pulsos: colores fijos */
   .board-wrap.mine.flash-hit .board, .board-wrap.mine.flash-miss .board { animation-duration: .01s; }
+  .status.their-turn, .boards.their-turn .board-wrap.mine .board, .vignette.danger { animation: none; }
+  .boards.their-turn .board-wrap.mine .board { box-shadow: 0 0 0 3px var(--hit); }
+  .vignette.danger { opacity: .2; }
 }
 
 .turn-banner {

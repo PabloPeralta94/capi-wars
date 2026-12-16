@@ -22,13 +22,30 @@ const isMobile = () => matchMedia('(max-width: 899px)').matches;
 let bannerTimer;
 let bannerDelayTimer;
 let flashTimer;
-function flashMine(hit) {
+/** Te dispararon: parpadea tu flota y destellan los bordes de la pantalla. result: agua | tocado | hundido */
+function flashMine(result) {
+  const hit = result !== 'agua';
   const el = $('.board-wrap.mine');
+  const vig = $('#vignette');
+  const vigCls = result === 'hundido' ? 'sunk' : hit ? 'hit' : 'miss';
   el.classList.remove('flash-hit', 'flash-miss');
-  void el.offsetWidth; // reinicia la animación
+  vig.classList.remove('hit', 'sunk', 'miss', 'danger');
+  void el.offsetWidth; // reinicia las animaciones
   el.classList.add(hit ? 'flash-hit' : 'flash-miss');
+  vig.classList.add(vigCls);
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => el.classList.remove('flash-hit', 'flash-miss'), 900);
+  flashTimer = setTimeout(() => {
+    el.classList.remove('flash-hit', 'flash-miss');
+    vig.classList.remove('hit', 'sunk', 'miss');
+    syncDanger();
+  }, result === 'hundido' ? 1600 : 1000);
+}
+/** Resplandor rojo de fondo mientras el rival tiene el turno (si no hay un destello en curso). */
+function syncDanger() {
+  const vig = $('#vignette');
+  const danger = view?.phase === 'battle' && !view.yourTurn;
+  if (/\b(hit|sunk|miss)\b/.test(vig.className)) return;
+  vig.classList.toggle('danger', !!danger);
 }
 function hideBanner() {
   clearTimeout(bannerDelayTimer);
@@ -137,6 +154,7 @@ function enterRoom(res) {
 }
 
 function showHome(error = '') {
+  $('#vignette').className = 'vignette';
   roomId = null;
   view = null;
   history.replaceState(null, '', location.pathname);
@@ -224,7 +242,7 @@ socket.on('state', (next) => {
     }
   }
   // Te dispararon: tu flota (aunque esté chica) parpadea para que lo notes.
-  if (newShot && next.lastShot.by === 'opponent') flashMine(next.lastShot.result !== 'agua');
+  if (newShot && next.lastShot.by === 'opponent') flashMine(next.lastShot.result);
   if (next.phase === 'over' && prev?.phase === 'battle') {
     const won = next.winner === 'you';
     switchView('enemy');
@@ -475,7 +493,7 @@ function statusText() {
             : '🎯 ¡TU TURNO! Disparale a las aguas enemigas.',
           cls: 'your-turn',
         }
-      : { text: '⏳ Turno del rival… ¡agarrate del mástil!', cls: 'their-turn' };
+      : { text: '⚠️ El rival está apuntando a tu flota…', cls: 'their-turn' };
   }
   return view.winner === 'you'
     ? { text: '🏆 ¡Victoria! Hundiste toda la flota enemiga.' }
@@ -512,6 +530,7 @@ function render() {
   boards.classList.toggle('focus-mine', inGame && mobileView === 'mine');
   boards.classList.toggle('my-turn', myTurn);
   boards.classList.toggle('their-turn', view.phase === 'battle' && !view.yourTurn);
+  syncDanger();
   document.title = myTurn ? '🎯 ¡Tu turno! · Capi Wars' : 'Capi Wars';
 
   const total = fleet().length;
