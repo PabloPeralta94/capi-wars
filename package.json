@@ -1,5 +1,5 @@
 {
-  "name": "capibaras-piratas",
+  "name": "capi-wars",
   "version": "0.1.0",
   "description": "Batalla naval online para 2 jugadores con capibaras piratas (Node.js + Socket.IO)",
   "type": "module",

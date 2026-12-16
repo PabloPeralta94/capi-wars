@@ -107,5 +107,5 @@ io.on('connection', (socket: GameSocket) => {
 setInterval(() => rooms.sweep(), 60_000).unref();
 
 httpServer.listen(PORT, () => {
-  console.log(`🏴‍☠️  Capibaras Piratas escuchando en http://localhost:${PORT}`);
+  console.log(`🏴‍☠️  Capi Wars escuchando en http://localhost:${PORT}`);
 });

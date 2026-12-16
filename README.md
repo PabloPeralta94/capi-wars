@@ -1,4 +1,4 @@
-# Capibaras Piratas 🏴‍☠️
+# Capi Wars 🏴‍☠️
 
 Batalla naval online para 2 jugadores, en tiempo real, con capibaras piratas.
 Creás una partida, le mandás el link a un amigo y juegan. Sin cuentas ni registro.

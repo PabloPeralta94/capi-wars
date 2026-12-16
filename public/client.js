@@ -1,5 +1,5 @@
 /* global io */
-// Cliente de Capibaras Piratas. El servidor es la autoridad: acá solo se dibuja y se envían intenciones.
+// Cliente de Capi Wars. El servidor es la autoridad: acá solo se dibuja y se envían intenciones.
 
 const socket = io();
 const $ = (sel) => document.querySelector(sel);
@@ -65,7 +65,7 @@ function toast(msg) {
 // ---------- salas ----------
 function enterRoom(res) {
   roomId = res.roomId;
-  store(`capibaras:${roomId}`, res.token);
+  store(`capiwars:${roomId}`, res.token);
   history.replaceState(null, '', `?sala=${roomId}`);
   $('#home').hidden = true;
   $('#game').hidden = false;
@@ -82,7 +82,7 @@ function showHome(error = '') {
 
 function join(id) {
   const code = id.trim().toUpperCase();
-  socket.emit('room:join', { roomId: code, token: load(`capibaras:${code}`) }, (res) => {
+  socket.emit('room:join', { roomId: code, token: load(`capiwars:${code}`) }, (res) => {
     if (!res.ok) return showHome(res.error);
     enterRoom(res);
   });

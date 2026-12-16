@@ -1,7 +1,7 @@
 # Configuración de deploy para Render (https://render.com) — plan gratis.
 services:
   - type: web
-    name: capibaras-piratas
+    name: capi-wars
     runtime: node
     plan: free
     buildCommand: npm ci --include=dev && npm run build
