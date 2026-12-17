@@ -156,6 +156,7 @@ function enterRoom(res) {
 
 function showHome(error = '') {
   $('#vignette').className = 'vignette';
+  if (tip) { tip.target?.classList.remove('coach-target'); tip = null; $('#coach').hidden = true; }
   setAmbient('off');
   roomId = null;
   view = null;
@@ -309,17 +310,116 @@ function onMyBoardClick(x, y) {
     placement.hover = { x, y };
     return render();
   }
-  const ship = { id: placement.selected, x, y, dir: placement.dir };
+  tryPlace({ id: placement.selected, x, y, dir: placement.dir });
+}
+
+/** Fija un barco si entra; si no, avisa. Lo usan el clic y el arrastre. */
+function tryPlace(ship) {
   if (!canPlace(ship, placement.ships)) {
     play('error');
-    return toast('No entra ahí. Probá otra casilla o rotalo.');
+    toast('No entra ahí. Probá otra casilla o rotalo.');
+    return false;
   }
   play('colocar');
   placement.ships = [...placement.ships.filter((s) => s.id !== ship.id), ship];
   placement.selected = nextUnplaced();
   placement.hover = null;
   render();
+  return true;
 }
+
+// ---------- arrastrar barcos (mouse y dedo) ----------
+// Se arrastra desde la lista de la flota o un barco ya puesto en el tablero.
+// En táctil el punto de destino va un poco arriba del dedo, para que el dedo no tape la vista previa.
+let drag = null;
+let suppressClick = false;
+const TOUCH_LIFT = 44;
+
+function dragCandidate(e, id, fromShip = null, grab = 0) {
+  if (!isPlacing() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  drag = { id, fromShip, grab, pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', active: false };
+}
+
+function dragTarget(e, d = drag) {
+  const lift = d.touch ? TOUCH_LIFT : 0;
+  const el = document.elementFromPoint(e.clientX, e.clientY - lift)?.closest('#my-board .cell');
+  if (!el) return null;
+  const dx = placement.dir === 'h' ? d.grab : 0;
+  const dy = placement.dir === 'v' ? d.grab : 0;
+  return { x: Number(el.dataset.x) - dx, y: Number(el.dataset.y) - dy };
+}
+
+document.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  if (!drag.active) {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return;
+    drag.active = true;
+    if (drag.fromShip) {
+      placement.ships = placement.ships.filter((s) => s !== drag.fromShip);
+      placement.dir = drag.fromShip.dir;
+    } else {
+      // arrastrar un barco de la lista que ya estaba puesto lo levanta del tablero
+      drag.fromShip = placement.ships.find((s) => s.id === drag.id) ?? null;
+      placement.ships = placement.ships.filter((s) => s.id !== drag.id);
+    }
+    placement.selected = drag.id;
+    const def = fleet().find((f) => f.id === drag.id);
+    const ghost = $('#drag-ghost');
+    ghost.innerHTML = `${def.name.split(' ')[0]} <span class="pips">${'<i></i>'.repeat(def.len)}</span>`;
+    ghost.hidden = false;
+    document.body.classList.add('dragging');
+    doneTip('place');
+  }
+  e.preventDefault();
+  const ghost = $('#drag-ghost');
+  const lift = drag.touch ? TOUCH_LIFT : 0;
+  ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY - lift - 34}px)`;
+  const pos = dragTarget(e);
+  if (pos?.x !== placement.hover?.x || pos?.y !== placement.hover?.y) {
+    placement.hover = pos;
+    render();
+  }
+}, { passive: false });
+
+function endDrag(e, cancelled) {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  const d = drag;
+  drag = null;
+  if (!d.active) return; // fue un toque normal: lo maneja el click
+  suppressClick = true;
+  setTimeout(() => { suppressClick = false; }, 350);
+  $('#drag-ghost').hidden = true;
+  document.body.classList.remove('dragging');
+  const pos = cancelled ? null : dragTarget(e, d);
+  const placed = pos && tryPlace({ id: d.id, x: pos.x, y: pos.y, dir: placement.dir });
+  if (!placed && d.fromShip) {
+    // no entró: el barco vuelve a donde estaba
+    placement.ships = [...placement.ships, d.fromShip];
+    placement.selected = nextUnplaced();
+  }
+  placement.hover = null;
+  render();
+}
+document.addEventListener('pointerup', (e) => endDrag(e, false));
+document.addEventListener('pointercancel', (e) => endDrag(e, true));
+// Después de soltar, el navegador dispara un click: no debe contar como toque.
+document.addEventListener('click', (e) => {
+  if (suppressClick) {
+    suppressClick = false;
+    e.stopPropagation();
+    e.preventDefault();
+  }
+}, true);
+
+// Agarrar un barco ya puesto en el tablero.
+$('#my-board').addEventListener('pointerdown', (e) => {
+  const cell = e.target.closest('.cell');
+  if (!cell || !isPlacing()) return;
+  const x = Number(cell.dataset.x);
+  const y = Number(cell.dataset.y);
+  const ship = placement.ships.find((s) => cellsOf(s).some(([cx, cy]) => cx === x && cy === y));
+  if (ship) dragCandidate(e, ship.id, ship, ship.dir === 'h' ? x - ship.x : y - ship.y);
+});
 
 $('#btn-rotate').addEventListener('click', rotate);
 $('#btn-random').addEventListener('click', () => {
@@ -484,6 +584,7 @@ function renderFleetPanel() {
     const short = def.name.split(' ')[0];
     b.innerHTML = `<span><span class="full">${placed ? '✓ ' : ''}${def.name}</span><span class="short">${short}</span></span>` +
       `<span class="pips">${'<i></i>'.repeat(def.len)}</span>`;
+    b.addEventListener('pointerdown', (e) => dragCandidate(e, def.id, null, Math.floor(def.len / 2)));
     b.addEventListener('click', () => {
       if (placed) placement.ships = placement.ships.filter((s) => s.id !== def.id);
       placement.selected = def.id;
@@ -570,7 +671,10 @@ function render() {
 
   renderMyBoard();
   renderEnemyBoard();
-  if (isPlacing()) renderFleetPanel();
+  // mientras se arrastra no se rehace la lista: en algunos celulares, borrar el elemento
+  // que se está tocando corta el arrastre
+  if (isPlacing() && !drag?.active) renderFleetPanel();
+  updateTips();
 
   const over = $('#over');
   over.hidden = view.phase !== 'over';
@@ -606,8 +710,120 @@ $('#btn-sound').addEventListener('click', () => {
 });
 renderSoundButton();
 
+// ---------- tips de primera vez ----------
+// Cada tip aparece una sola vez por navegador: cuando se oculta (por hacer la acción,
+// por tocar "Entendido" o porque ya no corresponde) queda marcado como visto.
+const TIPS_KEY = 'capiwars:tips';
+let seenTips = new Set();
+try { seenTips = new Set(JSON.parse(localStorage.getItem(TIPS_KEY) || '[]')); } catch { /* sin storage */ }
+let tip = null; // { def, target }
+
+const battle = () => view?.phase === 'battle';
+const TIPS = [
+  {
+    id: 'place', target: '#fleet-list', side: 'below',
+    text: () => isTouch()
+      ? '⚓ Acomodá tu flota: tocá un barco de esta lista y después el tablero. También podés arrastrarlo.'
+      : '⚓ Acomodá tu flota: elegí un barco de esta lista y hacé clic en el tablero, o arrastralo.',
+    when: () => isPlacing() && placement.ships.length === 0,
+  },
+  {
+    id: 'rotate', target: '#btn-rotate', side: 'below',
+    text: () => '↻ Con este botón girás el barco. Si no tenés ganas, 🎲 "Al azar" acomoda todo de una.',
+    when: () => isPlacing() && placement.ships.length > 0 && placement.ships.length < fleet().length,
+  },
+  {
+    id: 'ready', target: '#btn-ready',
+    text: () => '🏴‍☠️ ¡Flota lista! Tocá acá para zarpar.',
+    when: () => isPlacing() && placement.ships.length === fleet().length,
+  },
+  {
+    id: 'share', target: '#btn-copy',
+    text: () => '🔗 Copiá el link y mandáselo a tu rival para que se una a la sala.',
+    when: () => view?.phase === 'placing' && view.you.ready && !view.opponent,
+  },
+  {
+    id: 'fire', target: '#enemy-board',
+    text: () => isTouch()
+      ? '🎯 Tocá una casilla para apuntar y tocala otra vez para disparar.'
+      : '🎯 Hacé clic en una casilla de las aguas enemigas para disparar.',
+    when: () => battle() && view.yourTurn && !pending,
+  },
+  {
+    id: 'hit', target: '#enemy-board',
+    text: () => '💥 ¡Le diste! Los barcos son líneas rectas: probá en las casillas de al lado para hundirlo.',
+    when: () => battle() && view.lastShot?.by === 'you' && view.lastShot.result === 'tocado',
+  },
+  {
+    id: 'wait', target: '.board-wrap.mine',
+    text: () => '⏳ Ahora dispara el rival. Esta es tu flota: si te pegan, se marca en rojo.',
+    when: () => battle() && !view.yourTurn,
+  },
+];
+
+function markSeen(id) {
+  seenTips.add(id);
+  try { localStorage.setItem(TIPS_KEY, JSON.stringify([...seenTips])); } catch { /* sin storage */ }
+}
+
+function hideTip() {
+  if (!tip) return;
+  markSeen(tip.def.id);
+  tip.target?.classList.remove('coach-target');
+  tip = null;
+  $('#coach').hidden = true;
+}
+
+/** Marca un tip como hecho (aunque no se haya mostrado todavía). */
+function doneTip(id) {
+  if (tip?.def.id === id) hideTip();
+  else markSeen(id);
+}
+
+function updateTips() {
+  if (drag?.active) return; // mientras se arrastra, nada de globos encima
+  if (tip && !tip.def.when()) hideTip();
+  if (!tip) {
+    const def = TIPS.find((t) => !seenTips.has(t.id) && t.when());
+    if (!def) return;
+    const target = $(def.target);
+    if (!target || target.closest('[hidden]')) return;
+    tip = { def, target };
+    target.classList.add('coach-target');
+    $('#coach-text').textContent = def.text();
+    $('#coach').hidden = false;
+  }
+  placeTip();
+}
+
+/** Ubica el globo arriba o abajo del elemento, con la flechita apuntándolo. */
+function placeTip() {
+  if (!tip) return;
+  const box = $('#coach');
+  const r = tip.target.getBoundingClientRect();
+  const w = Math.min(300, innerWidth - 20);
+  box.style.width = `${w}px`;
+  const h = box.offsetHeight;
+  const left = Math.max(10, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 10));
+  const fitsAbove = r.top - h - 14 >= 8;
+  const fitsBelow = r.bottom + h + 14 <= innerHeight;
+  const above = tip.def.side === 'below' ? !fitsBelow && fitsAbove : fitsAbove;
+  const top = above ? r.top - h - 12 : Math.min(r.bottom + 12, innerHeight - h - 8);
+  box.classList.toggle('above', above);
+  box.style.left = `${left}px`;
+  box.style.top = `${Math.max(8, top)}px`;
+  box.style.setProperty('--arrow-x', `${Math.max(16, Math.min(r.left + r.width / 2 - left, w - 16))}px`);
+}
+addEventListener('resize', placeTip);
+addEventListener('scroll', placeTip, true);
+$('#coach-ok').addEventListener('click', () => { hideTip(); updateTips(); });
+$('#btn-rotate').addEventListener('click', () => doneTip('rotate'));
+$('#btn-random').addEventListener('click', () => doneTip('rotate'));
+$('#btn-copy').addEventListener('click', () => doneTip('share'));
+
 // Los tableros se arman una sola vez; render() solo cambia clases.
 buildBoard($('#my-board'), onMyBoardClick, (pos) => {
+  if (drag?.active) return; // mientras se arrastra, la vista previa la maneja el arrastre
   placement.hover = pos;
   if (isPlacing()) renderMyBoard();
 });

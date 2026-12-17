@@ -314,3 +314,50 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 
 /* Capa de partículas (explosiones, salpicaduras, confeti): encima de todo menos el cartel de turno */
 .fx-layer { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 45; pointer-events: none; }
+
+/* ---------- Tips de primera vez ---------- */
+.coach {
+  position: fixed; z-index: 48; left: 10px; top: 10px;
+  background: #f2c14e; color: #2b1d05; border-radius: 12px; padding: 10px 12px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .35); font-size: 14px; line-height: 1.35;
+  display: flex; gap: 10px; align-items: flex-end;
+  animation: coach-in .25s ease-out;
+}
+.coach[hidden] { display: none; }
+.coach p { margin: 0; flex: 1; }
+.coach button {
+  font: inherit; font-weight: 700; font-size: 13px; white-space: nowrap; cursor: pointer;
+  border: 0; border-radius: 8px; padding: 6px 10px; background: #2b1d05; color: #f2c14e;
+}
+/* flechita: abajo si el globo está arriba del elemento, arriba si está debajo */
+.coach::after {
+  content: ''; position: absolute; left: var(--arrow-x, 50%); width: 14px; height: 14px;
+  background: #f2c14e; transform: translateX(-50%) rotate(45deg); top: -6px;
+}
+.coach.above::after { top: auto; bottom: -6px; }
+@keyframes coach-in { from { opacity: 0; transform: translateY(6px); } }
+
+.coach-target {
+  position: relative; border-radius: 10px;
+  outline: 3px solid #f2c14e; outline-offset: 4px;
+  animation: coach-pulse 1.4s ease-in-out infinite;
+}
+@keyframes coach-pulse { 50% { outline-color: rgba(242, 193, 78, .25); outline-offset: 8px; } }
+@media (prefers-reduced-motion: reduce) {
+  .coach { animation: none; }
+  .coach-target { animation: none; }
+}
+
+/* ---------- Arrastrar barcos ---------- */
+.fleet-list button, .board.placing .cell.ship { touch-action: none; user-select: none; -webkit-user-select: none; }
+.board.placing .cell.ship { cursor: grab; }
+body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
+.drag-ghost {
+  position: fixed; left: 0; top: 0; z-index: 46; pointer-events: none;
+  background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 13px;
+  padding: 6px 10px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+  display: flex; align-items: center; gap: 6px;
+}
+.drag-ghost[hidden] { display: none; }
+.drag-ghost .pips { display: flex; gap: 3px; }
+.drag-ghost .pips i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
