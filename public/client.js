@@ -1,6 +1,7 @@
 /* global io */
 // Cliente de Capi Wars. El servidor es la autoridad: acá solo se dibuja y se envían intenciones.
-import { play, unlock, isMuted, setMuted } from './sound.js';
+import { play, unlock, isMuted, setMuted, setAmbient } from './sound.js';
+import { explosion, splash, sink, bubbles, celebrate } from './fx.js';
 
 const socket = io();
 const $ = (sel) => document.querySelector(sel);
@@ -155,6 +156,7 @@ function enterRoom(res) {
 
 function showHome(error = '') {
   $('#vignette').className = 'vignette';
+  setAmbient('off');
   roomId = null;
   view = null;
   history.replaceState(null, '', location.pathname);
@@ -250,9 +252,31 @@ socket.on('state', (next) => {
     play(won ? 'victoria' : 'derrota', 900);
   }
 
+  // Casillas ya hundidas antes de este estado, para saber cuáles se hundieron recién.
+  const shotBoard = newShot ? (next.lastShot.by === 'you' ? $('#enemy-board') : $('#my-board')) : null;
+  const sunkBefore = shotBoard ? new Set([...shotBoard.querySelectorAll('.cell.sunk')]) : null;
+
   pending = false;
   aim = null;
   render();
+
+  // Efectos visuales del disparo (después de dibujar, para ubicarlos sobre la casilla).
+  if (newShot) {
+    const { x, y, result } = next.lastShot;
+    const cell = cellEl(shotBoard, x, y);
+    if (result === 'agua') splash(cell);
+    else if (result === 'tocado') explosion(cell);
+    else sink([cell, ...[...shotBoard.querySelectorAll('.cell.sunk')].filter((c) => c !== cell && !sunkBefore.has(c))]);
+  }
+  if (next.phase === 'over' && prev?.phase === 'battle') {
+    if (next.winner === 'you') setTimeout(celebrate, 900);
+    else {
+      // tu flota se va a pique: burbujas sobre los barcos
+      $('#my-board').querySelectorAll('.cell.sunk').forEach((c, i) => {
+        if (i % 2 === 0) setTimeout(() => bubbles(c, 4), 900 + i * 40);
+      });
+    }
+  }
 });
 
 // ---------- ubicación de barcos ----------
@@ -531,6 +555,7 @@ function render() {
   boards.classList.toggle('my-turn', myTurn);
   boards.classList.toggle('their-turn', view.phase === 'battle' && !view.yourTurn);
   syncDanger();
+  setAmbient(view.phase !== 'battle' ? 'off' : view.yourTurn ? 'calm' : 'tension');
   document.title = myTurn ? '🎯 ¡Tu turno! · Capi Wars' : 'Capi Wars';
 
   const total = fleet().length;

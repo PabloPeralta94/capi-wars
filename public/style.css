@@ -311,3 +311,6 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-weight: 600;
 }
+
+/* Capa de partículas (explosiones, salpicaduras, confeti): encima de todo menos el cartel de turno */
+.fx-layer { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 45; pointer-events: none; }
